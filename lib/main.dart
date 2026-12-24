@@ -1,11 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'providers/theme_provider.dart';
 import 'routes/app_routes.dart';
 import 'theme/app_theme.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  
+  // Supabase Backend Initialization
+  await Supabase.initialize(
+    url: 'https://wqadvrwpodwkobhfoeit.supabase.co',
+    publishableKey: 'sb_publishable_VluuKcGl0L1wew5_uvmRqg___kWidgn',
+  );
+
   runApp(
     ChangeNotifierProvider(
       create: (_) => ThemeProvider(),

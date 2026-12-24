@@ -1,8 +1,12 @@
+import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../routes/app_routes.dart';
 
 class EditorScreen extends StatefulWidget {
   const EditorScreen({super.key});
+
   @override
   State<EditorScreen> createState() => _EditorScreenState();
 }
@@ -10,6 +14,7 @@ class EditorScreen extends StatefulWidget {
 class _EditorScreenState extends State<EditorScreen> {
   final _controller = TextEditingController(text: 'Your text here');
   final _bottomController = TextEditingController(text: 'Bottom text');
+  final _customUrlController = TextEditingController();
 
   double _fontSize = 28;
   Color _textColor = Colors.white;
@@ -19,6 +24,21 @@ class _EditorScreenState extends State<EditorScreen> {
   String _activeFilter = 'Normal'; // 'Normal', 'Vintage', 'Neon', 'Sunset', 'Dark'
 
   bool _initialized = false;
+
+  // --- IMAGE SELECTION PART ---
+  String _bgImageUrl = 'https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?w=800';
+  String? _localImagePath;
+  Uint8List? _localImageBytes;
+  bool _useImage = true;
+
+  final ImagePicker _picker = ImagePicker();
+
+  static const List<String> _presetBgImages = [
+    'https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?w=800',
+    'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=800',
+    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=800',
+    'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=800',
+  ];
 
   static const List<Color> _paletteColors = [
     Color(0xFF00897B), // Teal
@@ -32,20 +52,12 @@ class _EditorScreenState extends State<EditorScreen> {
   ];
 
   static const List<Color> _bgColors = [
-    Color(0xFF00897B), // Teal
+    Color(0xFF00897B),
     Colors.deepPurple,
-    Colors.indigo,
-    Colors.blue,
-    Colors.green,
-    Colors.amber,
-    Colors.orange,
-    Colors.deepOrange,
-    Colors.redAccent,
-    Colors.pink,
-    Colors.purple,
-    Colors.blueGrey,
     Colors.black,
-    Colors.white,
+    Colors.blueGrey,
+    Colors.indigo,
+    Colors.redAccent,
   ];
 
   @override
@@ -64,7 +76,48 @@ class _EditorScreenState extends State<EditorScreen> {
   void dispose() {
     _controller.dispose();
     _bottomController.dispose();
+    _customUrlController.dispose();
     super.dispose();
+  }
+
+  // Pick Image from Gallery
+  Future<void> _pickImageFromGallery() async {
+    try {
+      final XFile? pickedFile = await _picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1920,
+        maxHeight: 1920,
+        imageQuality: 85,
+      );
+
+      if (pickedFile != null) {
+        if (kIsWeb) {
+          final bytes = await pickedFile.readAsBytes();
+          setState(() {
+            _localImageBytes = bytes;
+            _localImagePath = pickedFile.path;
+            _useImage = true;
+          });
+        } else {
+          setState(() {
+            _localImagePath = pickedFile.path;
+            _localImageBytes = null;
+            _useImage = true;
+          });
+        }
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Custom background image selected!')),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to pick image: $e')),
+        );
+      }
+    }
   }
 
   TextStyle _getTextStyle() {
@@ -92,7 +145,6 @@ class _EditorScreenState extends State<EditorScreen> {
         );
       case 'Cursive':
         return style.copyWith(
-          fontFamily: 'cursive',
           fontStyle: FontStyle.italic,
         );
       case 'Italic':
@@ -124,6 +176,40 @@ class _EditorScreenState extends State<EditorScreen> {
     }
   }
 
+  Widget _buildCanvasBackground() {
+    if (!_useImage) {
+      return Container(color: _bgColor);
+    }
+
+    if (kIsWeb && _localImageBytes != null) {
+      return Image.memory(
+        _localImageBytes!,
+        fit: BoxFit.cover,
+      );
+    }
+
+    if (_localImagePath != null && _localImagePath!.isNotEmpty && !kIsWeb) {
+      return Image.file(
+        File(_localImagePath!),
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) => Container(color: _bgColor),
+      );
+    }
+
+    return Image.network(
+      _bgImageUrl,
+      fit: BoxFit.cover,
+      loadingBuilder: (context, child, loadingProgress) {
+        if (loadingProgress == null) return child;
+        return Container(
+          color: _bgColor,
+          child: const Center(child: CircularProgressIndicator(color: Colors.white)),
+        );
+      },
+      errorBuilder: (context, error, stackTrace) => Container(color: _bgColor),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final args = ModalRoute.of(context)?.settings.arguments as Map?;
@@ -147,17 +233,40 @@ class _EditorScreenState extends State<EditorScreen> {
         title: Text('Edit: $name'),
         actions: [
           IconButton(
+            icon: const Icon(Icons.share, size: 24),
+            tooltip: 'Share & Download',
+            onPressed: () => Navigator.pushNamed(
+              context,
+              AppRoutes.share,
+              arguments: {
+                'text': _controller.text,
+                'bottomText': isMeme ? _bottomController.text : null,
+                'size': _fontSize,
+                'color': _textColor,
+                'bg': _bgColor,
+                'template': name,
+                'icon': icon,
+                'image': _useImage ? (_localImagePath ?? _bgImageUrl) : null,
+              },
+            ),
+          ),
+          IconButton(
             icon: const Icon(Icons.check, size: 28),
-            onPressed: () => Navigator.pushNamed(context, AppRoutes.preview,
-                arguments: {
-                  'text': _controller.text,
-                  'bottomText': isMeme ? _bottomController.text : null,
-                  'size': _fontSize,
-                  'color': _textColor,
-                  'bg': _bgColor,
-                  'template': name,
-                  'icon': icon,
-                }),
+            tooltip: 'Preview & Save',
+            onPressed: () => Navigator.pushNamed(
+              context,
+              AppRoutes.preview,
+              arguments: {
+                'text': _controller.text,
+                'bottomText': isMeme ? _bottomController.text : null,
+                'size': _fontSize,
+                'color': _textColor,
+                'bg': _bgColor,
+                'template': name,
+                'icon': icon,
+                'image': _useImage ? (_localImagePath ?? _bgImageUrl) : null,
+              },
+            ),
           ),
         ],
       ),
@@ -183,12 +292,23 @@ class _EditorScreenState extends State<EditorScreen> {
               ),
               child: Stack(
                 children: [
+                  // Background Image Widget
+                  Positioned.fill(
+                    child: _buildCanvasBackground(),
+                  ),
+
+                  // Dark Overlay for legibility
+                  if (_useImage)
+                    Positioned.fill(
+                      child: Container(color: Colors.black.withOpacity(0.30)),
+                    ),
+
                   // Filter Overlay
                   Positioned.fill(
                     child: Container(color: _getFilterOverlayColor()),
                   ),
 
-                  // Post Content
+                  // Post Content Text & Icons
                   Positioned.fill(
                     child: Padding(
                       padding: const EdgeInsets.all(16),
@@ -275,7 +395,7 @@ class _EditorScreenState extends State<EditorScreen> {
               ),
             ),
 
-            // Modern Floating Bottom Control Panel (Matching Screenshot)
+            // Modern Floating Bottom Control Panel
             Container(
               margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               padding: const EdgeInsets.all(16),
@@ -376,7 +496,7 @@ class _EditorScreenState extends State<EditorScreen> {
                     height: 52,
                     child: ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF00897B), // Teal theme from screenshot
+                        backgroundColor: const Color(0xFF00897B),
                         foregroundColor: Colors.white,
                         elevation: 0,
                         shape: RoundedRectangleBorder(
@@ -423,7 +543,7 @@ class _EditorScreenState extends State<EditorScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFFE0F2F1) : Colors.transparent, // Light Teal highlight
+          color: isSelected ? const Color(0xFFE0F2F1) : Colors.transparent,
           borderRadius: BorderRadius.circular(14),
         ),
         child: Column(
@@ -450,32 +570,97 @@ class _EditorScreenState extends State<EditorScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Background Color:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black87)),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text('Enable Image Background:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black87)),
+                Switch(
+                  value: _useImage,
+                  activeColor: const Color(0xFF00897B),
+                  onChanged: (v) => setState(() => _useImage = v),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+
+            // Select Image Button from User Gallery
+            SizedBox(
+              width: double.infinity,
+              height: 44,
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF00897B),
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                icon: const Icon(Icons.add_a_photo),
+                label: const Text('Pick Image from Gallery / Storage', style: TextStyle(fontWeight: FontWeight.bold)),
+                onPressed: _pickImageFromGallery,
+              ),
+            ),
+
+            const SizedBox(height: 16),
+            const Text('Or Select Preset Background:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black87)),
             const SizedBox(height: 8),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: _bgColors.map((c) {
-                  final isSelected = _bgColor.value == c.value;
+            SizedBox(
+              height: 70,
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                itemCount: _presetBgImages.length,
+                itemBuilder: (context, index) {
+                  final img = _presetBgImages[index];
+                  final isSelected = _bgImageUrl == img && _useImage && _localImagePath == null;
                   return GestureDetector(
-                    onTap: () => setState(() => _bgColor = c),
+                    onTap: () => setState(() {
+                      _bgImageUrl = img;
+                      _localImagePath = null;
+                      _localImageBytes = null;
+                      _useImage = true;
+                    }),
                     child: Container(
-                      margin: const EdgeInsets.only(right: 8),
-                      width: 36,
-                      height: 36,
+                      margin: const EdgeInsets.only(right: 10),
+                      width: 70,
+                      height: 70,
+                      clipBehavior: Clip.antiAlias,
                       decoration: BoxDecoration(
-                        color: c,
-                        shape: BoxShape.circle,
+                        borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                          color: isSelected ? const Color(0xFF00897B) : Colors.black12,
-                          width: isSelected ? 3 : 1,
+                          color: isSelected ? const Color(0xFF00897B) : Colors.transparent,
+                          width: 3,
                         ),
                       ),
-                      child: isSelected ? const Icon(Icons.check, color: Colors.white, size: 18) : null,
+                      child: Image.network(img, fit: BoxFit.cover),
                     ),
                   );
-                }).toList(),
+                },
               ),
+            ),
+            const SizedBox(height: 16),
+            const Text('Solid Color Background:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black87)),
+            const SizedBox(height: 8),
+            Row(
+              children: _bgColors.map((c) {
+                final isSelected = _bgColor.value == c.value && !_useImage;
+                return GestureDetector(
+                  onTap: () => setState(() {
+                    _bgColor = c;
+                    _useImage = false;
+                  }),
+                  child: Container(
+                    margin: const EdgeInsets.only(right: 8),
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: c,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: isSelected ? const Color(0xFF00897B) : Colors.black12,
+                        width: isSelected ? 3 : 1,
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
             ),
           ],
         );
@@ -485,59 +670,55 @@ class _EditorScreenState extends State<EditorScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Photo Filters & Style:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black87)),
+            const Text('Photo Filters:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black87)),
             const SizedBox(height: 8),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: filters.map((f) {
-                  final isSelected = _activeFilter == f;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      selected: isSelected,
-                      label: Text(f),
-                      selectedColor: const Color(0xFF00897B),
-                      labelStyle: TextStyle(
-                        color: isSelected ? Colors.white : Colors.black87,
-                        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                      ),
-                      onSelected: (_) => setState(() => _activeFilter = f),
-                    ),
-                  );
-                }).toList(),
-              ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: filters.map((f) {
+                final isSelected = _activeFilter == f;
+                return ChoiceChip(
+                  label: Text(f),
+                  selected: isSelected,
+                  selectedColor: const Color(0xFFE0F2F1),
+                  labelStyle: TextStyle(
+                    color: isSelected ? const Color(0xFF00897B) : Colors.black87,
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                  ),
+                  onSelected: (val) {
+                    if (val) setState(() => _activeFilter = f);
+                  },
+                );
+              }).toList(),
             ),
           ],
         );
 
       case 'Font styles':
-        final styles = ['Regular', 'Bold Impact', 'Serif', 'Monospace', 'Cursive', 'Italic'];
+        final fontStyles = ['Regular', 'Bold Impact', 'Serif', 'Monospace', 'Cursive', 'Italic'];
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Font Style:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black87)),
+            const Text('Font Style & Typography:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black87)),
             const SizedBox(height: 8),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: styles.map((s) {
-                  final isSelected = _fontStyle == s;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      selected: isSelected,
-                      label: Text(s),
-                      selectedColor: const Color(0xFF00897B),
-                      labelStyle: TextStyle(
-                        color: isSelected ? Colors.white : Colors.black87,
-                        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                      ),
-                      onSelected: (_) => setState(() => _fontStyle = s),
-                    ),
-                  );
-                }).toList(),
-              ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: fontStyles.map((style) {
+                final isSelected = _fontStyle == style;
+                return ChoiceChip(
+                  label: Text(style),
+                  selected: isSelected,
+                  selectedColor: const Color(0xFFE0F2F1),
+                  labelStyle: TextStyle(
+                    color: isSelected ? const Color(0xFF00897B) : Colors.black87,
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                  ),
+                  onSelected: (val) {
+                    if (val) setState(() => _fontStyle = style);
+                  },
+                );
+              }).toList(),
             ),
           ],
         );
@@ -545,42 +726,49 @@ class _EditorScreenState extends State<EditorScreen> {
       case 'Text':
       default:
         return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             TextField(
               controller: _controller,
               decoration: InputDecoration(
-                isDense: true,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                labelText: isMeme ? 'Top Text' : 'Enter Text',
+                border: const OutlineInputBorder(),
+                labelText: isMeme ? 'Top Text' : 'Caption Text',
+                suffixIcon: IconButton(
+                  icon: const Icon(Icons.clear),
+                  onPressed: () => _controller.clear(),
+                ),
               ),
-              onChanged: (_) => setState(() {}),
+              onChanged: (v) => setState(() {}),
             ),
             if (isMeme) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
               TextField(
                 controller: _bottomController,
                 decoration: InputDecoration(
-                  isDense: true,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  border: const OutlineInputBorder(),
                   labelText: 'Bottom Text',
+                  suffixIcon: IconButton(
+                    icon: const Icon(Icons.clear),
+                    onPressed: () => _bottomController.clear(),
+                  ),
                 ),
-                onChanged: (_) => setState(() {}),
+                onChanged: (v) => setState(() {}),
               ),
             ],
-            const SizedBox(height: 6),
+            const SizedBox(height: 12),
             Row(
               children: [
-                const Text('Size: ', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                const Text('Text Size:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                 Expanded(
                   child: Slider(
-                    activeColor: const Color(0xFF00897B),
-                    min: 14,
-                    max: 50,
                     value: _fontSize,
-                    label: _fontSize.round().toString(),
+                    min: 14,
+                    max: 60,
+                    activeColor: const Color(0xFF00897B),
                     onChanged: (v) => setState(() => _fontSize = v),
                   ),
                 ),
+                Text('${_fontSize.toInt()} px', style: const TextStyle(fontWeight: FontWeight.bold)),
               ],
             ),
           ],

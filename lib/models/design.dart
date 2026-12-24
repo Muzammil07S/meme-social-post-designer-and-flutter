@@ -6,6 +6,7 @@ class Design {
   final int backgroundColorValue;
   final int textColorValue;
   final double fontSize;
+  final String? imageUrl;
 
   const Design({
     this.id,
@@ -15,6 +16,7 @@ class Design {
     this.backgroundColorValue = 0xFF673AB7,
     this.textColorValue = 0xFFFFFFFF,
     this.fontSize = 28.0,
+    this.imageUrl,
   });
 
   Map<String, dynamic> toMap() {
@@ -26,6 +28,7 @@ class Design {
       'backgroundColorValue': backgroundColorValue,
       'textColorValue': textColorValue,
       'fontSize': fontSize,
+      'imageUrl': imageUrl,
     };
   }
 
@@ -38,6 +41,7 @@ class Design {
       backgroundColorValue: (map['backgroundColorValue'] as int?) ?? 0xFF673AB7,
       textColorValue: (map['textColorValue'] as int?) ?? 0xFFFFFFFF,
       fontSize: (map['fontSize'] as num?)?.toDouble() ?? 28.0,
+      imageUrl: map['imageUrl'] as String?,
     );
   }
 
@@ -49,6 +53,7 @@ class Design {
     int? backgroundColorValue,
     int? textColorValue,
     double? fontSize,
+    String? imageUrl,
   }) {
     return Design(
       id: id ?? this.id,
@@ -58,6 +63,7 @@ class Design {
       backgroundColorValue: backgroundColorValue ?? this.backgroundColorValue,
       textColorValue: textColorValue ?? this.textColorValue,
       fontSize: fontSize ?? this.fontSize,
+      imageUrl: imageUrl ?? this.imageUrl,
     );
   }
 }
